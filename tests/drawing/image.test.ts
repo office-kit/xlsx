@@ -206,4 +206,44 @@ describe('Picture workbook round-trip', () => {
     expect(ct).toContain('Extension="gif"');
     expect(ct).toContain('image/gif');
   });
+
+  it('stores an image used by several pictures once, across sheets and after a reload', async () => {
+    const logo = loadImage(makePngBytes(10, 10));
+    // loadImage wraps the same bytes in a new object, as a caller placing one
+    // photo per row would.
+    const again = loadImage(logo.bytes);
+    const other = loadImage(makePngBytes(20, 20));
+    const at = (from: string, to: string, image: XlsxImage) =>
+      makePictureDrawingItem(makeTwoCellAnchor({ from, to }), { image });
+    const wb = createWorkbook();
+    addWorksheet(wb, 'One').drawing = makeDrawing([at('A1', 'B2', logo), at('A3', 'B4', again), at('A5', 'B6', other)]);
+    addWorksheet(wb, 'Two').drawing = makeDrawing([at('A1', 'B2', logo)]);
+
+    const bytes = await workbookToBytes(wb);
+    const { unzipSync } = await import('fflate');
+    const media = Object.keys(unzipSync(bytes)).filter((path) => path.startsWith('xl/media/'));
+    expect(media.sort()).toEqual(['xl/media/image1.png', 'xl/media/image2.png']);
+
+    const reloaded = await loadWorkbook(fromBuffer(bytes));
+    const widths = reloaded.sheets.map(({ sheet }) =>
+      sheet.drawing?.items.map((item) => (item.content.kind === 'picture' ? item.content.picture.image?.width : undefined)),
+    );
+    expect(widths).toEqual([[10, 10, 20], [10]]);
+
+    const resaved = Object.keys(unzipSync(await workbookToBytes(reloaded))).filter((path) => path.startsWith('xl/media/'));
+    expect(resaved.sort()).toEqual(media);
+  });
+
+  it('keeps a part per format when the same bytes are loaded as two formats', async () => {
+    const png = loadImage(makePngBytes(10, 10));
+    const gif = loadImage(png.bytes, { format: 'gif' });
+    const wb = createWorkbook();
+    addWorksheet(wb, 'S').drawing = makeDrawing(
+      [png, gif, png].map((image) => makePictureDrawingItem(makeTwoCellAnchor({ from: 'A1', to: 'B2' }), { image })),
+    );
+
+    const { unzipSync } = await import('fflate');
+    const media = Object.keys(unzipSync(await workbookToBytes(wb))).filter((path) => path.startsWith('xl/media/'));
+    expect(media.sort()).toEqual(['xl/media/image1.png', 'xl/media/image2.gif']);
+  });
 });
