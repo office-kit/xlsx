@@ -1,5 +1,17 @@
 # @office-kit/xlsx
 
+## 0.28.1
+
+### Patch Changes
+
+- [#327](https://github.com/office-kit/xlsx/pull/327) [`5ead664`](https://github.com/office-kit/xlsx/commit/5ead6641359aedebcbb9b8264b58de9b49607d5e) Thanks [@ed-ssemakula](https://github.com/ed-ssemakula)! - fix: files written with `fflate` 0.8.4 open in LibreOffice, and archives of more than 65 535 entries save again. `^0.8.3` already resolved to 0.8.4 on a fresh install. That version leaves the data-descriptor flag out of the ZIP directory, which LibreOffice reports as a file that could not be loaded; the writer now sets it. It also writes ZIP64 records itself, which made ours throw `OpenXmlNotImplementedError`; ours are gone, so `fflate` 0.8.4 is now the minimum.
+
+- [#326](https://github.com/office-kit/xlsx/pull/326) [`3d217df`](https://github.com/office-kit/xlsx/commit/3d217df5507516372e8b6a38efc50263f9eb6e87) Thanks [@ed-ssemakula](https://github.com/ed-ssemakula)! - fix: line feeds and tabs in a cell's text are written literally instead of as `_x000A_` / `_x0009_` ([#323](https://github.com/office-kit/xlsx/issues/323)). Excel decodes both forms, but openpyxl, pandas and other readers showed the code in the cell. Carriage returns are still written as `_x000D_`, because XML parsers turn a literal one into a line feed.
+
+- [#328](https://github.com/office-kit/xlsx/pull/328) [`ff34d89`](https://github.com/office-kit/xlsx/commit/ff34d89b92a4a5060fe40fb3defde2083a7b1a05) Thanks [@ed-ssemakula](https://github.com/ed-ssemakula)! - perf(io): an image placed in several cells or sheets is stored in the file once. `saveWorkbook` and `workbookToBytes` used to write a copy of the bytes for every picture, so a list with a photo or logo on each row grew by the size of the image per row. Pictures share a part when they hold the same `Uint8Array`, which is what passing the same bytes to `loadImage` gives, and what `loadWorkbook` gives for pictures that share a part in the file.
+
+- [#330](https://github.com/office-kit/xlsx/pull/330) [`bf4fe87`](https://github.com/office-kit/xlsx/commit/bf4fe8704c77a9269055c46c4e399a9f36ab1a83) Thanks [@baseballyama](https://github.com/baseballyama)! - fix: an archive with exactly 65 535 entries opens. That count is also the marker for ZIP64, so the reader looked for ZIP64 records, which such an archive does not have, and threw `OpenXmlIoError`.
+
 ## 0.28.0
 
 ### Minor Changes
