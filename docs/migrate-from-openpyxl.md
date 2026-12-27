@@ -278,11 +278,6 @@ editing surface.
   caches and table definitions survive load → save, but @office-kit/xlsx has no
   typed API for mutating them. Build the pivot once in Excel, then drive
   the data sheet from @office-kit/xlsx.
-- **ZIP64 size overflow (per-archive > 4 GiB)** — entry-count overflow is
-  patched in (archives can exceed the ZIP32 65 535-entry cap), but
-  `OpenXmlNotImplementedError` is thrown if the archive byte size or
-  central-directory offset crosses 4 GiB. xlsx in practice stays well under
-  that.
 - **Encrypted xlsx**: decrypt with [`msoffcrypto-tool`][msoffcrypto] (or
   similar) first; @office-kit/xlsx has no decryption path. Loading one throws
   `OpenXmlUnsupportedFormatError` with `format: 'encrypted-xlsx'`.

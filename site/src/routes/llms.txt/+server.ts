@@ -570,7 +570,7 @@ Every error thrown by @office-kit/xlsx is a subclass of \`OpenXmlError\`
 | \`OpenXmlSchemaError\`               | Input does not conform to the ECMA-376 OOXML schema                                                  |
 | \`OpenXmlDecompressionBombError\`    | Archive exceeded \`decompressionLimits\` (per-entry size, total size, or compression ratio)        |
 | \`OpenXmlInvalidWorkbookError\`      | Workbook structurally invalid (missing parts, broken relationships)                                  |
-| \`OpenXmlNotImplementedError\`       | Feature is not yet supported (e.g. ZIP64 write, encrypted decryption, unconvertible Strict content)       |
+| \`OpenXmlNotImplementedError\`       | Feature is not yet supported (e.g. encrypted decryption, unconvertible Strict content)                    |
 | \`OpenXmlUnsupportedFormatError\`    | Input is another file format: an encrypted xlsx, a legacy \`.xls\`, or some other OLE compound file    |
 
 \`decompressionLimits\` is **on by default** in both \`loadWorkbook\` and
@@ -612,9 +612,6 @@ The general XML and ZIP APIs preserve original namespaces and bytes.
   produces a truncated zip.
 - **Streaming-write locks \`<cols>\` after the first row.** Configure
   column widths up front.
-- **ZIP64 write is not supported.** Workbooks with > 65 535 entries cannot
-  be written; you'll get an \`OpenXmlNotImplementedError\`. Read of ZIP64
-  archives works.
 - **\`.xls\` / \`.xlsb\` / \`.ods\` / \`.csv\` are out of scope.** @office-kit/xlsx
   reads and writes \`.xlsx\` (and \`.xlsm\` macro-enabled workbooks).
   For older formats, reach for SheetJS.

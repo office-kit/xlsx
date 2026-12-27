@@ -60,8 +60,7 @@ paywall.
 - You produce **large** xlsx files (tens of millions of cells) and care
   about heap budget.
 - You need **charts**, conditional formatting, data validation, defined
-  names, tables, ZIP64 (entry-count overflow; see "What's supported" for the
-  4 GiB-per-entry caveat) — and want them in MIT.
+  names, tables, ZIP64 — and want them in MIT.
 - You round-trip xlsx files that contain pivot tables, VBA macros,
   threaded comments, Power Query metadata, or customXml — and need them
   preserved byte-for-byte.
@@ -494,14 +493,10 @@ map, including the formats that stay out of scope.
   at the workbook loading boundary, including mixed-namespace packages.
   Output is Transitional; general XML and ZIP readers preserve original content.
   See the limitations above for Strict content that cannot be converted.
-- ✅ ZIP64 write — partial: workbooks with > 65 535 entries get a ZIP64 EOCD
-  record + locator spliced into the final chunk. Read works too. **Limit:**
-  individual entry sizes and the central-directory offset must still fit in
-  32 bits (≤ 4 GiB each); xlsx archives never approach that in practice, but
-  if you genuinely need a single >4 GiB entry the writer will throw. Tracked
-  in [`src/zip/zip64-patch.ts`][zip64-patch].
-
-[zip64-patch]: ./src/zip/zip64-patch.ts
+- ✅ ZIP64 write — archives with > 65 535 entries, or past 4 GiB, get the
+  ZIP64 records, which `fflate` writes. Archives with > 65 535 entries read
+  back too. **Limit:** loading holds the whole archive in memory, and
+  `fromFile` cannot read a file of 2 GiB or more.
 
 ## Development
 

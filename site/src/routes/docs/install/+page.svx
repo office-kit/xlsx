@@ -50,7 +50,6 @@ Types are bundled. `tsconfig.json` should have `"moduleResolution": "bundler"` (
 
 ## What's not in the box
 
-- **ZIP64 write** — fflate's writer doesn't emit ZIP64 EOCD, so we fail fast on workbooks with > 65 535 entries. Read works.
 - **Random-access streaming reader** — the SAX `iterRows` API is in place; per-cell random access against a streaming source is buffered.
 - **Encrypted xlsx decryption**: a password-protected xlsx is rejected with an error pointing at [`msoffcrypto-tool`](https://github.com/nolze/msoffcrypto-tool); decrypt first, then load.
 - **Legacy `.xls`**: rejected with an error saying to convert the file to `.xlsx` first. Both errors are `OpenXmlUnsupportedFormatError`, and its `format` field says which one you got.
