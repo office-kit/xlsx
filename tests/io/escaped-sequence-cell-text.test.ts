@@ -18,9 +18,10 @@ import { getCell, setCell } from '../../src/worksheet/worksheet.js';
 import { expectSheet, partText, SHEET_PART, SST_PART } from './_helpers.js';
 
 // Sequences that share an underscore, a lone sequence, a literal `_x005F_`
-// that itself opens one, and sequences closed by a character the writer
-// escapes in turn: `SKU_x0041` + `\n` becomes `SKU_x0041_x000A_` unless the
-// leading underscore is protected as well.
+// that itself opens one, and sequences followed by whitespace. The writer
+// escapes a carriage return, so `note_x000D` + `\r` becomes `note_x000D_x000D_`
+// unless the leading underscore is protected as well; a line feed or tab stays
+// literal and closes nothing.
 const SAMPLES = [
   '_x0041_x0042_',
   'a_x0044_x0045_x0046_b',
@@ -82,11 +83,24 @@ describe('cell text that already looks escaped', () => {
     const wb = createWorkbook();
     const ws = addWorksheet(wb, 'S');
     setCell(ws, 1, 1, '_x0041_x0042_');
-    setCell(ws, 2, 1, 'SKU_x0041\nrest');
+    setCell(ws, 2, 1, 'SKU_x0041\rrest');
+    setCell(ws, 3, 1, 'SKU_x0041\nrest');
 
     const sst = partText(unzipSync(await workbookToBytes(wb)), SST_PART);
     expect(sst).toContain('<t>_x005F_x0041_x005F_x0042_</t>');
-    expect(sst).toContain('<t xml:space="preserve">SKU_x005F_x0041_x000A_rest</t>');
+    expect(sst).toContain('<t>SKU_x005F_x0041_x000D_rest</t>');
+    expect(sst).toContain('<t xml:space="preserve">SKU_x0041\nrest</t>');
+  });
+
+  it('writes line feeds and tabs literally, as Excel does, in plain and rich text', async () => {
+    const wb = createWorkbook();
+    const ws = addWorksheet(wb, 'S');
+    setCell(ws, 1, 1, 'Plot 4,\nKampala Road\tUganda');
+    setCell(ws, 2, 1, { kind: 'rich-text', runs: makeRichText([{ text: 'bold\nline', font: { b: true } }]) });
+
+    const sst = partText(unzipSync(await workbookToBytes(wb)), SST_PART);
+    expect(sst).toContain('<t xml:space="preserve">Plot 4,\nKampala Road\tUganda</t>');
+    expect(sst).toContain('<t xml:space="preserve">bold\nline</t>');
   });
 
   it('round-trips inline strings, which the streaming writer emits once the table is full', async () => {
