@@ -389,6 +389,10 @@ async function saveWorkbookImpl(wb: Workbook, writer: ReturnType<typeof createZi
   // Same collision guard as for VML: images referenced by passthrough parts
   // keep their original xl/media/imageN.* names.
   let nextImageId = nextFreeIndex(wb, /^xl\/media\/image(\d+)\./);
+  // A logo or photo repeated over many cells is one image the caller loaded
+  // once, so every use points at one part. Keyed by identity rather than
+  // content: hashing every image would cost each save to catch only copies.
+  const mediaTargets = new Map<Uint8Array, string>();
   // Track separate counters so worksheet / chartsheet IDs do not collide (Excel
   // uses xl/worksheets/sheetN.xml and xl/chartsheets/sheetM.xml independently
   // of one another).
@@ -658,15 +662,16 @@ async function saveWorkbookImpl(wb: Workbook, writer: ReturnType<typeof createZi
         } else if (item.content.kind === 'picture' && item.content.picture.image) {
           const img = item.content.picture.image;
           const ext = IMAGE_FORMAT_EXTENSION[img.format];
-          const imageId = nextImageId++;
+          let target = mediaTargets.get(img.bytes);
+          if (target === undefined) {
+            const imageId = nextImageId++;
+            target = `../media/image${imageId}.${ext}`;
+            mediaTargets.set(img.bytes, target);
+            imageEmits.push({ id: imageId, ext, bytes: img.bytes });
+            imageExts.add(ext);
+          }
           const picRId = allocateDrawingRId();
-          drawingRels.rels.push({
-            id: picRId,
-            type: IMAGE_REL,
-            target: `../media/image${imageId}.${ext}`,
-          });
-          imageEmits.push({ id: imageId, ext, bytes: img.bytes });
-          imageExts.add(ext);
+          drawingRels.rels.push({ id: picRId, type: IMAGE_REL, target });
           itemsForXml.push({
             anchor: item.anchor,
             content: {
