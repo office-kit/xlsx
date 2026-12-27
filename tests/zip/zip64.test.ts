@@ -101,4 +101,18 @@ describe('ZIP32 / ZIP64 entry-count limit', () => {
 
     await expect(openZip(fromBuffer(patched))).rejects.toBeInstanceOf(OpenXmlIoError);
   });
+
+  it('round-trips exactly 65_535 entries, a count ZIP32 can hold', async () => {
+    const ENTRIES = 65_535;
+    const writer = createZipWriter(toBuffer());
+    const payload = new TextEncoder().encode('x');
+    for (let i = 0; i < ENTRIES; i++) {
+      await writer.addEntry(`f${i}.txt`, payload, { compress: false });
+    }
+
+    const archive = await openZip(fromBuffer(await writer.finalize()));
+    expect(archive.list().length).toBe(ENTRIES);
+    expect(archive.read(`f${ENTRIES - 1}.txt`)).toEqual(payload);
+    archive.close();
+  }, /* timeout */ 120_000);
 });
