@@ -140,6 +140,11 @@ function readCdSummary(b: Uint8Array, eocdOff: number): CdSummary {
   // EOCD when one is present.
   const locatorOff = eocdOff - ZIP64_LOCATOR_SIZE;
   if (locatorOff < 0 || u32(b, locatorOff) !== SIG_ZIP64_EOCD_LOCATOR) {
+    // 65535 is also a count ZIP32 can hold, and writers emit no ZIP64 records
+    // for it. A forged count still fails in the central-directory walk.
+    if (cdSize !== ZIP32_MAX_U32 && cdOffset !== ZIP32_MAX_U32) {
+      return { totalEntries, cdSize, cdOffset };
+    }
     throw new OpenXmlIoError('openZip: ZIP64 EOCD locator missing despite EOCD sentinel values');
   }
   const zip64EocdOff = u64(b, locatorOff + 8);
