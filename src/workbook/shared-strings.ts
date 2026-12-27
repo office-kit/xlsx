@@ -256,6 +256,17 @@ export function serializeSharedStrings(table: SharedStringsTable): string {
   return parts.join('');
 }
 
+/**
+ * {@link escapeCellString} for a string that goes into a `<t>` text node, where
+ * a tab or line feed stays literal: XML keeps both there, and Excel writes them
+ * so. Readers that do not decode `_xHHHH_`, openpyxl and pandas among them,
+ * would otherwise show `_x000A_` in the cell. A carriage return still needs the
+ * encoding, since a parser turns a literal one into a line feed.
+ */
+function escapeCellText(s: string): string {
+  return s.replace(/[^\t\n]+/g, (run) => escapeCellString(run));
+}
+
 /** The common body of a shared `<si>` or inline `<is>` string. */
 export const serializeRichString = (value: SharedStringEntry): string => {
   if (typeof value === 'string') {
@@ -263,7 +274,7 @@ export const serializeRichString = (value: SharedStringEntry): string => {
     // collapse it. Mirrors openpyxl's emitter.
     const preserve = value.length > 0 && (value[0] === ' ' || value[value.length - 1] === ' ' || /[\t\n]/.test(value));
     const tAttr = preserve ? ' xml:space="preserve"' : '';
-    return `<t${tAttr}>${escapeXmlText(escapeCellString(value))}</t>`;
+    return `<t${tAttr}>${escapeXmlText(escapeCellText(value))}</t>`;
   }
   return serializeRichTextRuns(value.runs);
 };
@@ -277,7 +288,7 @@ function serializeRichTextRuns(runs: import('../cell/rich-text.js').RichText): s
     const text = run.text;
     const preserve = text.length > 0 && (text[0] === ' ' || text[text.length - 1] === ' ' || /[\t\n]/.test(text));
     const tAttr = preserve ? ' xml:space="preserve"' : '';
-    parts.push(`<t${tAttr}>${escapeXmlText(escapeCellString(text))}</t>`);
+    parts.push(`<t${tAttr}>${escapeXmlText(escapeCellText(text))}</t>`);
     parts.push('</r>');
   }
   return parts.join('');
