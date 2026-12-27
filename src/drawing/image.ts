@@ -41,6 +41,10 @@ export const IMAGE_FORMAT_MIME: Readonly<Record<XlsxImageFormat, string>> = {
 };
 
 export interface XlsxImage {
+  /**
+   * Pictures that share a media part share this array after a load, and it is
+   * what makes them share one on save. Replace it rather than edit it in place.
+   */
   bytes: Uint8Array;
   format: XlsxImageFormat;
   /** Pixel width. Zero when dimensions can't be determined for the format. */

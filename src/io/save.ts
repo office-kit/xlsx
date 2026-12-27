@@ -663,7 +663,8 @@ async function saveWorkbookImpl(wb: Workbook, writer: ReturnType<typeof createZi
           const img = item.content.picture.image;
           const ext = IMAGE_FORMAT_EXTENSION[img.format];
           let target = mediaTargets.get(img.bytes);
-          if (target === undefined) {
+          // `loadImage` takes an explicit format, so the same bytes can carry two.
+          if (!target?.endsWith(`.${ext}`)) {
             const imageId = nextImageId++;
             target = `../media/image${imageId}.${ext}`;
             mediaTargets.set(img.bytes, target);

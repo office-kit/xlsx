@@ -497,6 +497,10 @@ function loadWorkbookFromArchive(archive: ZipArchive, contentLimits: ResolvedCon
   const seenTitles = new Set<string>();
   const passthroughRoots: string[] = [];
   const vml = makeVmlPartCache(archive);
+  // Pictures that share a media part share its bytes, across sheets too. Save
+  // matches images by the identity of those bytes, so a copy per picture would
+  // write the part once per picture.
+  const readMedia = makePartReader(archive);
   for (const entry of sheetEntries) {
     if (seenTitles.has(entry.name)) {
       throw new OpenXmlSchemaError(`loadWorkbook: duplicate sheet name "${entry.name}"`);
@@ -594,7 +598,7 @@ function loadWorkbookFromArchive(archive: ZipArchive, contentLimits: ResolvedCon
                 const imgPath = resolveRelTarget(dPath, picRel.target);
                 if (archive.has(imgPath)) {
                   try {
-                    item.content.picture.image = loadImage(archive.read(imgPath));
+                    item.content.picture.image = loadImage(readMedia(imgPath));
                   } catch {
                     // Unknown / unsupported format — leave bytes-less; callers
                     // can read via the rId + archive directly if they need the
@@ -1349,13 +1353,10 @@ interface VmlPartCache {
   isCommentVml(path: string): boolean;
 }
 
-/**
- * Both the per-sheet rels capture and the passthrough sweep need to classify
- * VML parts; share one inflate per part between them.
- */
-const makeVmlPartCache = (archive: ZipArchive): VmlPartCache => {
+/** Inflates each part once and hands every caller the same array. */
+const makePartReader = (archive: ZipArchive): ((path: string) => Uint8Array) => {
   const bytesByPath = new Map<string, Uint8Array>();
-  const read = (path: string): Uint8Array => {
+  return (path) => {
     let bytes = bytesByPath.get(path);
     if (bytes === undefined) {
       bytes = archive.read(path);
@@ -1363,6 +1364,14 @@ const makeVmlPartCache = (archive: ZipArchive): VmlPartCache => {
     }
     return bytes;
   };
+};
+
+/**
+ * Both the per-sheet rels capture and the passthrough sweep need to classify
+ * VML parts; share one inflate per part between them.
+ */
+const makeVmlPartCache = (archive: ZipArchive): VmlPartCache => {
+  const read = makePartReader(archive);
   return {
     read,
     isCommentVml: (path) => archive.has(path) && containsCommentMarker(read(path)),
