@@ -13,9 +13,9 @@
 // inflates again on the next read.
 //
 // Limitations:
-// - ZIP64 reads only when the standard ZIP32 fields fit. EOCD with
-// sentinel values (0xFFFF / 0xFFFFFFFF) falls back to fflate's `unzipSync` so
-// external ZIP64 archives still load.
+// - ZIP64 archives are parsed here and fail closed when their records are
+// malformed. Only a malformed ZIP32 directory falls back to fflate's
+// `unzipSync`, which inflates every entry before the size caps apply.
 // - Compression methods: STORE (0) and DEFLATE (8). Anything else
 // throws OpenXmlIoError.
 

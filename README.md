@@ -494,7 +494,9 @@ map, including the formats that stay out of scope.
   Output is Transitional; general XML and ZIP readers preserve original content.
   See the limitations above for Strict content that cannot be converted.
 - ✅ ZIP64 write — archives with > 65 535 entries, or past 4 GiB, get the
-  ZIP64 records, which `fflate` writes. Read works too.
+  ZIP64 records, which `fflate` writes. Archives with > 65 535 entries read
+  back too. **Limit:** loading holds the whole archive in memory, and
+  `fromFile` cannot read a file of 2 GiB or more.
 
 ## Development
 
