@@ -12,9 +12,9 @@ import type { XlsxSink } from '../io/sink.js';
 import { OpenXmlIoError } from '../utils/exceptions.js';
 import { isUint8Array } from '../utils/bytes.js';
 
-// fflate 0.8.3's streaming compressor can reference its zero-filled lookback
-// before the first input byte for some binary payloads. A complete entry uses
-// deflateSync, which has no synthetic lookback and preserves these bytes.
+// ZipDeflate allocates a 96 KiB window per entry so that input can arrive in
+// chunks. A complete entry needs none, and deflateSync takes about half the
+// time on the small parts that make up most of a workbook.
 class BufferedZipDeflate extends ZipPassThrough {
   constructor(path: string, private readonly options: DeflateOptions | undefined) {
     super(path);
