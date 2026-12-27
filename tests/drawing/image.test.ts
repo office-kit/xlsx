@@ -239,7 +239,7 @@ describe('Picture workbook round-trip', () => {
     const gif = loadImage(png.bytes, { format: 'gif' });
     const wb = createWorkbook();
     addWorksheet(wb, 'S').drawing = makeDrawing(
-      [png, gif].map((image) => makePictureDrawingItem(makeTwoCellAnchor({ from: 'A1', to: 'B2' }), { image })),
+      [png, gif, png].map((image) => makePictureDrawingItem(makeTwoCellAnchor({ from: 'A1', to: 'B2' }), { image })),
     );
 
     const { unzipSync } = await import('fflate');
