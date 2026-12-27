@@ -108,6 +108,35 @@ describe('createZipWriter (basic)', () => {
   });
 });
 
+describe('createZipWriter (headers)', () => {
+  it('gives each entry the same flags in its local header and in the central directory', async () => {
+    // LibreOffice reports the file as corrupt when the two disagree.
+    const sink = toBuffer();
+    const writer = createZipWriter(sink);
+    await writer.addEntry('deflated.xml', utf8('<a/>'));
+    await writer.addEntry('stored.png', new Uint8Array(16).fill(7), { compress: false });
+    const streamed = writer.addStreamingEntry('streamed.xml');
+    streamed.write(utf8('<b/>'));
+    await streamed.end();
+    const bytes = await writer.finalize();
+
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const eocd = bytes.byteLength - 22;
+    const flags = [];
+    let offset = view.getUint32(eocd + 16, true);
+    for (let i = 0; i < view.getUint16(eocd + 10, true); i++) {
+      const local = view.getUint32(offset + 42, true);
+      flags.push({ central: view.getUint16(offset + 8, true), local: view.getUint16(local + 6, true) });
+      offset += 46 + view.getUint16(offset + 28, true) + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
+    }
+    expect(flags).toEqual([
+      { central: 8, local: 8 },
+      { central: 8, local: 8 },
+      { central: 8, local: 8 },
+    ]);
+  });
+});
+
 describe('createZipWriter (streaming behaviour)', () => {
   it('writes chunks to the sink as addEntry runs, not all at once on finalize', async () => {
     // Use a custom sink that reports each write timing relative to finalize.

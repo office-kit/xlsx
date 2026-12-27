@@ -5,24 +5,11 @@
 // `toBytes()` sink concatenates them on finish, while a streaming sink can
 // flush them as they arrive.
 //
-// ZIP64 (entry count > 65535): fflate's `Zip` emits a plain ZIP32 EOCD in all
-// cases, so on finalize we splice in a ZIP64 EOCD record + locator when needed
-// via `applyZip64EntryCountPatch`. That keeps the per-entry LFH/CDH layout
-// fflate produces and only rewrites the trailing records.
-//
-// Scope: this covers the entry-count-overflow case (the limit xlsx archives
-// realistically hit — `tens of millions of cells` → tens of thousands of
-// worksheet entries via the streaming writer). Per-entry compressed/uncompressed
-// sizes and the central-directory offset must still fit in 32 bits (≤ 4 GiB
-// each); a single >4 GiB entry would need full ZIP64 size support and
-// `applyZip64EntryCountPatch` throws `OpenXmlNotImplementedError` if we ever
-// detect that. xlsx workbooks don't approach that limit in practice, but the
-// constraint is real — surface it in your own size estimates.
+// fflate writes the ZIP64 records itself when an archive outgrows ZIP32.
 
 import { deflateSync, Zip, ZipDeflate, ZipPassThrough, type DeflateOptions } from 'fflate';
 import type { XlsxSink } from '../io/sink.js';
 import { OpenXmlIoError } from '../utils/exceptions.js';
-import { applyZip64EntryCountPatch } from './zip64-patch.js';
 import { isUint8Array } from '../utils/bytes.js';
 
 // fflate 0.8.3's streaming compressor can reference its zero-filled lookback
@@ -39,8 +26,9 @@ class BufferedZipDeflate extends ZipPassThrough {
   }
 }
 
-const ZIP32_MAX_ENTRIES = 0xffff;
 const LOCAL_TIMESTAMP_OFFSET = 10;
+const CENTRAL_FLAGS_OFFSET = 8;
+const DATA_DESCRIPTOR_FLAG = 0x0008;
 const CENTRAL_TIMESTAMP_OFFSET = 12;
 const CENTRAL_HEADER_SIZE = 46;
 const CENTRAL_NAME_LENGTH_OFFSET = 28;
@@ -196,11 +184,6 @@ export function createZipWriter(sink: XlsxSink, opts: ZipWriterOptions = {}): Zi
   let endCalled = false;
   const seen = new Set<string>();
   const errors: Error[] = [];
-  // fflate emits the [CD | EOCD] block in a single ondata call with
-  // `final=true`. We capture only that chunk so we can apply the ZIP64 patch on
-  // finalize; all preceding entry-data chunks stream straight to the sink to
-  // preserve the writer's incremental flushing contract.
-  let finalChunk: Uint8Array | undefined;
   let zipFinishResolve: (() => void) | undefined;
   const zipFinishPromise = new Promise<void>((resolve) => {
     zipFinishResolve = resolve;
@@ -214,29 +197,29 @@ export function createZipWriter(sink: XlsxSink, opts: ZipWriterOptions = {}): Zi
     // ZipDeflate emits an empty trailer chunk on the final callback even when
     // there are no bytes; guard against pushing an undefined chunk.
     if (chunk && chunk.byteLength > 0) {
-      if (stamp !== undefined && (final || pendingLocalHeader)) {
+      if (final || pendingLocalHeader) {
         const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
         if (final) {
           // fflate emits the complete central directory plus EOCD as one chunk.
           let offset = 0;
           for (let i = 0; i < seen.size; i++) {
-            view.setUint32(offset + CENTRAL_TIMESTAMP_OFFSET, stamp, true);
+            // Every entry is streamed, so its sizes follow the data and its
+            // local header says so. fflate 0.8.4 leaves the flag out of the
+            // directory, and LibreOffice refuses an archive where they differ.
+            const flags = view.getUint16(offset + CENTRAL_FLAGS_OFFSET, true);
+            view.setUint16(offset + CENTRAL_FLAGS_OFFSET, flags | DATA_DESCRIPTOR_FLAG, true);
+            if (stamp !== undefined) view.setUint32(offset + CENTRAL_TIMESTAMP_OFFSET, stamp, true);
             offset += CENTRAL_HEADER_SIZE + view.getUint16(offset + CENTRAL_NAME_LENGTH_OFFSET, true)
               + view.getUint16(offset + CENTRAL_EXTRA_LENGTH_OFFSET, true)
               + view.getUint16(offset + CENTRAL_COMMENT_LENGTH_OFFSET, true);
           }
-        } else if (pendingLocalHeader) {
+        } else if (stamp !== undefined) {
           // With one entry open at a time, its first chunk is the local header.
           view.setUint32(LOCAL_TIMESTAMP_OFFSET, stamp, true);
           pendingLocalHeader = false;
         }
       }
-      if (final) {
-        // Buffer the trailing CD + EOCD block; written after possible patch.
-        finalChunk = chunk;
-      } else {
-        writer.write(chunk);
-      }
+      writer.write(chunk);
     }
     if (final && zipFinishResolve) {
       zipFinishResolve();
@@ -340,17 +323,6 @@ export function createZipWriter(sink: XlsxSink, opts: ZipWriterOptions = {}): Zi
         await zipFinishPromise;
         if (errors.length > 0) {
           throw new OpenXmlIoError('createZipWriter: stream error during finalize', { cause: errors[0] });
-        }
-
-        // Apply the ZIP64 patch to fflate's [CD | EOCD] tail when the entry
-        // count exceeds ZIP32's 16-bit cap, then flush the (possibly patched)
-        // tail to the sink.
-        if (finalChunk) {
-          const patched =
-            seen.size > ZIP32_MAX_ENTRIES
-              ? applyZip64EntryCountPatch(finalChunk, seen.size)
-              : finalChunk;
-          writer.write(patched);
         }
         return writer.finish();
       })();

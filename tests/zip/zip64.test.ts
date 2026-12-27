@@ -1,8 +1,6 @@
-// ZIP64 entry-count overflow handling. fflate's `Zip` writer always
-// emits a plain ZIP32 EOCD; our writer post-processes the assembled
-// archive to splice in a ZIP64 EOCD record + locator when the entry
-// count exceeds 65535 and patches the EOCD entry-count fields with
-// the 0xFFFF sentinel. The reader parses the ZIP64 EOCD + Zip64
+// ZIP64 entry-count overflow handling. fflate writes a ZIP64 EOCD
+// record + locator when the entry count exceeds 65535 and puts the
+// 0xFFFF sentinel in the EOCD entry-count fields. The reader parses the ZIP64 EOCD + Zip64
 // Extended Information extra field directly so the decompression-bomb
 // guards stay in effect on ZIP64 archives.
 
@@ -30,7 +28,7 @@ describe('ZIP32 / ZIP64 entry-count limit', () => {
     archive.close();
   }, /* timeout */ 120_000);
 
-  it('round-trips 70_000 entries via spliced-in ZIP64 EOCD record + locator', async () => {
+  it('round-trips 70_000 entries via a ZIP64 EOCD record + locator', async () => {
     const ENTRIES = 70_000;
     const sink = toBuffer();
     const writer = createZipWriter(sink);
@@ -42,7 +40,7 @@ describe('ZIP32 / ZIP64 entry-count limit', () => {
 
     const bytes = sink.result();
 
-    // Sanity-check the patch: EOCD entry counts should be the 0xFFFF
+    // Sanity-check the records: EOCD entry counts should be the 0xFFFF
     // sentinel, signalling readers to consult the ZIP64 record.
     // Locate the EOCD signature scanning back from the end.
     let eocdOff = -1;
@@ -71,7 +69,7 @@ describe('ZIP32 / ZIP64 entry-count limit', () => {
 
   it('fails closed when an archive declares ZIP64 but the ZIP64 EOCD record is missing', async () => {
     // Build a valid small archive then patch the EOCD entry-count fields to
-    // 0xFFFF sentinels WITHOUT splicing in the matching ZIP64 EOCD record.
+    // 0xFFFF sentinels WITHOUT the matching ZIP64 EOCD record.
     // The reader must refuse the file rather than fall back to unzipSync —
     // a malformed ZIP64 archive shouldn't get the unbounded inflate
     // treatment.

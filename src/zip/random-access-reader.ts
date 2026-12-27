@@ -15,8 +15,7 @@
 // Limitations:
 // - ZIP64 reads only when the standard ZIP32 fields fit. EOCD with
 // sentinel values (0xFFFF / 0xFFFFFFFF) falls back to fflate's `unzipSync` so
-// external ZIP64 archives still load (the writer side has its own ZIP32 cap
-// guard).
+// external ZIP64 archives still load.
 // - Compression methods: STORE (0) and DEFLATE (8). Anything else
 // throws OpenXmlIoError.
 
